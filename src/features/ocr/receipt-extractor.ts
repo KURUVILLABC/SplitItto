@@ -175,17 +175,21 @@ export async function extractReceiptWithGemini(input: {
   return { receipt: toReceiptData(output), rawResponse };
 }
 
-// Only a Gemini 5xx is retried. Auth, access, quota, and timeout failures would fail the same way again.
+// A successful call takes about 5-10 s, so a hung attempt is cut at 20 s and retried once.
+// Only a Gemini 5xx or a timeout is retried. Auth, access, and quota failures would fail the same way again.
 export async function extractReceiptFromImage(
   input: Omit<Parameters<typeof extractReceiptWithGemini>[0], "timeoutMs">,
 ): Promise<{ receipt: ReceiptData; rawResponse: string }> {
   let lastError: unknown = new Error("Gemini did not respond in time.");
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      return await extractReceiptWithGemini({ ...input, timeoutMs: 45_000 });
+      return await extractReceiptWithGemini({ ...input, timeoutMs: 20_000 });
     } catch (error) {
       lastError = error;
-      if (!(error instanceof GeminiApiError) || error.status < 500) break;
+      const retryable =
+        (error instanceof GeminiApiError && error.status >= 500) ||
+        (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError"));
+      if (!retryable) break;
       if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
   }

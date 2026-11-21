@@ -50,7 +50,7 @@ PostgreSQL stores `User`, `Bill`, `RawReceipt`, `BillItem`, `GeneratedItem`, `Pe
 | `POST /api/save-bill` | Re-validate and atomically persist receipt, items, people, and assignments |
 | `GET /api/bill/[id]` | Return a saved bill without raw OCR text |
 
-OCR parsing is intentionally an editable estimate: receipt layouts vary, so the review screen requires the user to confirm extracted names, quantities, tax, and totals before processing. Users sign in with Google, and the bill image is read by that user's Gemini through their OAuth token; uploads and reads are refused without a sign-in. The Gemini token stays in the encrypted server-side session cookie and is never sent to the browser. In development without Cloudinary credentials, images are kept in a restricted local temporary directory and read the same way. When no development database is configured, completed splits are stored as restricted local JSON records in a temporary directory. Production uploads, Gemini reading, and persistence use private Cloudinary, Gemini, and PostgreSQL.
+OCR parsing is intentionally an editable estimate: receipt layouts vary, so the review screen requires the user to confirm extracted names, quantities, tax, and totals before processing. Users sign in with Google, and the bill image is read by that user's Gemini through their OAuth token; uploads and reads are refused without a sign-in. The Gemini call runs in the browser with the signed-in user's token (the server function time limit is too short for Gemini), so the token is readable by page scripts while the session is active. In development without Cloudinary credentials, images are kept in a restricted local temporary directory and read the same way. When no development database is configured, completed splits are stored as restricted local JSON records in a temporary directory. Production uploads, Gemini reading, and persistence use private Cloudinary, Gemini, and PostgreSQL.
 
 ### UI architecture
 
@@ -106,12 +106,12 @@ The App Router shell contains five guided states: landing, capture, receipt revi
 | `CLOUDINARY_CLOUD_NAME` | For image scans | Cloudinary cloud name |
 | `CLOUDINARY_API_KEY` | For image scans | Server-only API key |
 | `CLOUDINARY_API_SECRET` | For image scans | Server-only secret |
-| `GEMINI_MODEL` | No | Gemini model used to read bills; default `gemini-3.8-flash` |
+| `GEMINI_MODEL` | No | Gemini model used to read bills; default `gemini-3-flash-preview`; `gemini-3.8-flash` hung on bill reads in testing |
 | `AUTH_SECRET` | Yes | Secret used to encrypt the session cookie (`npx auth secret` generates one) |
 | `AUTH_GOOGLE_ID` | Yes | Google OAuth client ID |
 | `AUTH_GOOGLE_SECRET` | Yes | Google OAuth client secret (server-only) |
 | `AUTH_URL` | Production | Public app origin, for example `https://splitItto.example.com` |
-| `AUTH_TRUST_HOST` | Docker/Vercel | Set to `true` when the host is not auto-detected |
+| `AUTH_TRUST_HOST` | Docker/Netlify | Set to `true` when the host is not auto-detected |
 | `UPSTASH_REDIS_REST_URL` | Production | Distributed rate-limit store |
 | `UPSTASH_REDIS_REST_TOKEN` | Production | Upstash REST token |
 | `RATE_LIMIT_MAX_REQUESTS` | No | Default 20 requests per window and client IP |
@@ -141,11 +141,11 @@ docker compose up --build
 
 Compose starts PostgreSQL, waits for its health check, applies Prisma migrations, and then starts the standalone Next.js server. Replace the sample PostgreSQL credentials and configure durable backups, TLS, and secret management before exposing this Compose stack publicly.
 
-## Vercel deployment
+## Netlify deployment
 
-1. Provision hosted PostgreSQL, Cloudinary, a Google OAuth client, and Upstash Redis.
-2. Import the repository into Vercel and set all production environment variables.
-3. Deploy. The build runs `prisma generate`; apply committed migrations to the production database with `npm run db:deploy` as a deployment step before directing traffic to a schema-incompatible release.
-4. Confirm the application origin uses HTTPS and the Cloudinary upload folder has the expected access and retention policy.
+1. Provision hosted PostgreSQL, Cloudinary, a Google OAuth web client (with the Generative Language API enabled and the `generative-language.retriever` scope on the consent screen), and optionally Upstash Redis.
+2. Link the repository to a Netlify site and set all production environment variables for the `production` context. Netlify bakes variables in at build time, so redeploy after changing them.
+3. Deploy with `netlify deploy --build --prod`. Apply committed migrations to the production database with `npm run db:deploy` before directing traffic to a schema-incompatible release.
+4. Set `AUTH_URL` to the site origin, confirm the origin uses HTTPS, and confirm the Cloudinary upload folder has the expected access and retention policy.
 
-The default Vercel region is Mumbai (`bom1`); change `vercel.json` if your database is hosted elsewhere.
+Netlify synchronous functions stop after 10 seconds on the free tier, which is why Gemini is called from the browser.
