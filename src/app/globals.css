@@ -645,3 +645,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid rgba(75, 141, 103
   }
   .app-assignment .assignment-error { flex: none; margin: 3px 0 0; padding: 6px 8px; font-size: 9px; }
 }
+
+.nl-wrap {
+  display: none !important;
+}
