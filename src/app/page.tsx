@@ -32,6 +32,7 @@ import {
 import { newEmptyReceipt, useReceiptStore } from "@/features/receipt/receipt-store";
 import { extractReceiptFromImage, geminiErrorMessage, reconcileReceipt } from "@/features/ocr/receipt-extractor";
 import { useUiStore } from "@/features/ui/ui-store";
+import { compressReceiptImage } from "@/lib/image-compress";
 import { formatRupees, parseRupees } from "@/lib/money";
 import { validateReceipt } from "@/lib/receipt";
 
@@ -436,10 +437,11 @@ export default function HomePage() {
     document.documentElement.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
-  async function handleImage(file: File) {
+  async function handleImage(originalFile: File) {
     setBusy(true);
     setMessage("");
     try {
+      const file = await compressReceiptImage(originalFile);
       const uploadData = new FormData();
       uploadData.set("file", file);
       const uploadResponse = await fetch("/api/upload", { method: "POST", body: uploadData });
